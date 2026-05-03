@@ -1,0 +1,22 @@
+name: Test sanixos action
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  sanixos-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run local action
+        uses: ./
+        with:
+          config: testhost
+          flake: test/
+          threads: "8"
+          timeout: "120"
+          verbose: "true"
+          html: "true"
+          artifact_name: sanixos-test-reports

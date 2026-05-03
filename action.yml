@@ -1,0 +1,153 @@
+name: "sanixos — Static Analysis of NixOS configurations"
+description: "Performs static analysis of NixOS configurations. Supports custom benchmark suites. Generates JSON and optional HTML reports."
+author: "7karni"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  config:
+    description: "NixOS configuration name (e.g. x86_64-linux or your hostname)"
+    default: "x86_64-linux"
+  flake:
+    description: "Flake reference (path or URL)"
+    default: "."
+  benchmark:
+    description: "Path to a benchmark JSON file (relative to the repository root)"
+    default: ""
+  benchmark_url:
+    description: "URL to download a benchmark JSON from (overrides benchmark file path)"
+    default: ""
+  output:
+    description: "Output directory for reports"
+    default: "reports"
+  threads:
+    description: "Number of parallel eval threads"
+    default: "4"
+  timeout:
+    description: "Timeout in seconds for each nix eval command"
+    default: "60"
+  html:
+    description: "Also generate an HTML report"
+    default: "false"
+  verbose:
+    description: "Enable verbose output (shell commands, raw output, test details)"
+    default: "false"
+  log:
+    description: "Write console output to a log file"
+    default: "false"
+  upload_artifact:
+    description: "Upload reports as a GitHub Actions artifact"
+    default: "true"
+  artifact_name:
+    description: "Name of the uploaded artifact"
+    default: "sanixos-reports"
+  retention_days:
+    description: "Number of days to retain the artifact (1–90, 0 uses the repo default)"
+    default: "0"
+
+outputs:
+  passed:
+    description: "Number of passed checks"
+  failed:
+    description: "Number of failed checks"
+  errors:
+    description: "Number of evaluation errors"
+  skipped:
+    description: "Number of skipped checks"
+  total:
+    description: "Total number of checks evaluated"
+  pass_rate:
+    description: "Pass rate percentage (0–100)"
+  json_report:
+    description: "Path to the JSON report"
+  html_report:
+    description: "Path to the HTML report (only if html input is true)"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install Nix
+      uses: DeterminateSystems/nix-installer-action@v3
+
+    - name: Download sanixos binary
+      id: download
+      shell: bash
+      run: |
+        DOWNLOAD_URL="https://github.com/7karni/sanixos/releases/download/v0.6.8/sanixos"
+
+        echo "Trying to download release binary from ${DOWNLOAD_URL}"
+
+        if curl -sL --fail -o "${GITHUB_WORKSPACE}/sanixos" "$DOWNLOAD_URL"; then
+          chmod +x "${GITHUB_WORKSPACE}/sanixos"
+          echo "binary=${GITHUB_WORKSPACE}/sanixos" >> $GITHUB_OUTPUT
+          echo "mode=release" >> $GITHUB_OUTPUT
+          echo "Downloaded release binary"
+        else
+          echo "mode=nix" >> $GITHUB_OUTPUT
+          echo "No release binary found, will build via nix"
+        fi
+
+    - name: Start sanixos analysis
+      id: eval
+      shell: bash
+      run: |
+        ARGS=(--config "${{ inputs.config }}" --flake "${{ inputs.flake }}" --output "${{ inputs.output }}" --threads "${{ inputs.threads }}" --timeout "${{ inputs.timeout }}")
+
+        if [ -n "${{ inputs.benchmark_url }}" ]; then
+          ARGS+=(--benchmark-url "${{ inputs.benchmark_url }}")
+        elif [ -n "${{ inputs.benchmark }}" ]; then
+          ARGS+=(--benchmark "${{ inputs.benchmark }}")
+        else
+          ARGS+=(--benchmark "${GITHUB_ACTION_PATH}/benchmarks/default.json")
+        fi
+
+        if [ "${{ inputs.html }}" = "true" ]; then
+          ARGS+=(--html)
+        fi
+
+        if [ "${{ inputs.verbose }}" = "true" ]; then
+          ARGS+=(--verbose)
+        fi
+
+        if [ -n "${{ inputs.log }}" ]; then
+          ARGS+=(--log "${{ inputs.log }}")
+        fi
+
+        EXIT_CODE=0
+        if [ "${{ steps.download.outputs.mode }}" = "release" ]; then
+          "${{ steps.download.outputs.binary }}" eval "${ARGS[@]}" || EXIT_CODE=$?
+        else
+          nix run "${GITHUB_ACTION_PATH}#" \
+            --print-build-logs \
+            --verbose \
+            --option log-lines 50 \
+            -- eval "${ARGS[@]}" || EXIT_CODE=$?
+        fi
+
+        JSON_PATH="${{ inputs.output }}/report.json"
+        if [ -f "$JSON_PATH" ]; then
+          echo "passed=$(jq -r '.passed' "$JSON_PATH")" >> $GITHUB_OUTPUT
+          echo "failed=$(jq -r '.failed' "$JSON_PATH")" >> $GITHUB_OUTPUT
+          echo "errors=$(jq -r '.errors' "$JSON_PATH")" >> $GITHUB_OUTPUT
+          echo "skipped=$(jq -r '.skipped' "$JSON_PATH")" >> $GITHUB_OUTPUT
+          echo "total=$(jq -r '.total_checks' "$JSON_PATH")" >> $GITHUB_OUTPUT
+          echo "pass_rate=$(jq -r '.pass_rate' "$JSON_PATH")" >> $GITHUB_OUTPUT
+        fi
+
+        echo "json_report=$JSON_PATH" >> $GITHUB_OUTPUT
+
+        HTML_PATH="${{ inputs.output }}/report.html"
+        if [ "${{ inputs.html }}" = "true" ] && [ -f "$HTML_PATH" ]; then
+          echo "html_report=$HTML_PATH" >> $GITHUB_OUTPUT
+        fi
+        exit $EXIT_CODE
+
+    - name: Upload reports artifact
+      if: always() && inputs.upload_artifact == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: ${{ inputs.output }}/
+        retention-days: ${{ inputs.retention_days }}

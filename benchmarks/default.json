@@ -1,0 +1,73 @@
+{
+  "controls": {
+    "version": "0.0.1",
+    "id": "1",
+    "description": "sanixos default benchmark (WIP)",
+    "type": "master",
+    "groups": [
+      {
+        "id": "1",
+        "description": "Network Configuration",
+        "checks": [
+          {
+            "id": "1.1",
+            "description": "Ensure firewall is enabled",
+            "eval": "nix eval --json {flake}#nixosConfigurations.{config}.config.networking.firewall.enable",
+            "tests": {
+              "test_items": [
+                {
+                  "compare": {
+                    "op": "eq",
+                    "value": "true"
+                  }
+                }
+              ]
+            },
+            "remediation": "Set networking.firewall.enable = true in your NixOS configuration.",
+            "scored": true
+          }
+        ]
+      },
+      {
+        "id": "1.2",
+        "description": "SSH Server Configuration",
+        "checks": [
+          {
+            "id": "1.2.1",
+            "description": "Ensure SSH password authentication is disabled",
+            "eval": "nix eval --json {flake}#nixosConfigurations.{config}.config.services.openssh.settings.PasswordAuthentication",
+            "tests": {
+              "test_items": [
+                {
+                  "compare": {
+                    "op": "ne",
+                    "value": "true"
+                  }
+                }
+              ]
+            },
+            "remediation": "Set services.openssh.settings.PasswordAuthentication = false in your NixOS configuration.",
+            "scored": true
+          },
+          {
+            "id": "1.2.2",
+            "description": "Ensure SSH PermitRootLogin is disabled",
+            "eval": "nix eval --json {flake}#nixosConfigurations.{config}.config.services.openssh.settings.PermitRootLogin",
+            "tests": {
+              "test_items": [
+                {
+                  "compare": {
+                    "op": "ne",
+                    "value": "\"yes\""
+                  }
+                }
+              ]
+            },
+            "remediation": "Set services.openssh.settings.PermitRootLogin = \"no\" in your NixOS configuration.",
+            "scored": true
+          }
+        ]
+      }
+    ]
+  }
+}
