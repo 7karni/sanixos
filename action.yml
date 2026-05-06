@@ -68,6 +68,14 @@ outputs:
 runs:
   using: "composite"
   steps:
+    - name: Validate inputs
+      shell: bash
+      run: |
+        if [ "${{ inputs.timeout }}" -lt 30 ] 2>/dev/null; then
+          echo "::error title=Invalid Timeout::Timeout must be at least 30 seconds, got ${{ inputs.timeout }}"
+          exit 1
+        fi
+
     - name: Install Nix
       uses: DeterminateSystems/nix-installer-action@v3
 
@@ -75,7 +83,7 @@ runs:
       id: download
       shell: bash
       run: |
-        DOWNLOAD_URL="https://github.com/7karni/sanixos/releases/download/v0.6.8/sanixos"
+        DOWNLOAD_URL="https://github.com/7karni/sanixos/releases/download/v0.6.9/sanixos"
 
         echo "Trying to download release binary from ${DOWNLOAD_URL}"
 

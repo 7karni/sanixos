@@ -15,8 +15,8 @@ pub fn evaluate_check(
     let start = Instant::now();
 
     let eval_cmd = match &check.eval {
-        Some(e) => e.clone(),
-        None => {
+        Some(e) if !e.trim().is_empty() => e.clone(),
+        Some(_) | None => {
             return EvalResult {
                 check_id: check.id.clone(),
                 description: check.description.clone(),
@@ -106,8 +106,12 @@ fn run_command(command: &str, timeout_secs: u64) -> Result<String, String> {
         Ok(Ok(status)) => {
             let mut out_buf = String::new();
             let mut err_buf = String::new();
-            let _ = out_pipe.read_to_string(&mut out_buf);
-            let _ = err_pipe.read_to_string(&mut err_buf);
+            if let Err(e) = out_pipe.read_to_string(&mut out_buf) {
+                return Err(format!("Failed to read stdout: {}", e));
+            }
+            if let Err(e) = err_pipe.read_to_string(&mut err_buf) {
+                return Err(format!("Failed to read stderr: {}", e));
+            }
             let stdout = out_buf.trim().to_string();
             let stderr = err_buf.trim().to_string();
             if status.success() {
@@ -182,9 +186,15 @@ fn evaluate_tests(check: &Check, stdout: &str) -> (Status, String) {
                 "eq" => stdout == compare.value,
                 "ne" => stdout != compare.value,
                 "contains" => stdout.contains(&compare.value),
-                "regex" => regex::Regex::new(&compare.value)
-                    .map(|re| re.is_match(stdout))
-                    .unwrap_or(false),
+                "regex" => match regex::Regex::new(&compare.value) {
+                    Ok(re) => re.is_match(stdout),
+                    Err(e) => {
+                        expected_parts.push(format!(
+                            "regex '{}' INVALID: {}", compare.value, e
+                        ));
+                        false
+                    }
+                },
                 _ => false,
             };
             let marker = if passed { '\u{2713}' } else { '\u{2717}' };

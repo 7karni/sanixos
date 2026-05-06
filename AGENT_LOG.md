@@ -1,5 +1,17 @@
 # Agent Log
 
+## v0.6.9
+
+- Reject timeout <30s in GHA validation step (runs before Nix installation)
+- Timeout validation warning also added in main.rs as defense in depth
+- Catch panics in rayon evaluation tasks; render as informative Error results
+- Handle missing group references gracefully (EvalResult with Error) instead of panicking
+- Render invalid regex patterns as test errors instead of silent failures
+- Treat empty eval strings (`""`) as Skipped instead of Error
+- Propagate `read_to_string` failures on command output as proper errors
+- Bumped version to 0.6.9 in Cargo.toml, flake.nix, action.yml, README
+- All 39 unit tests pass
+
 ## v0.6.7
 
 - Renamed all "audit" terminology to "eval" throughout codebase:

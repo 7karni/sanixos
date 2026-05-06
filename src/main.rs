@@ -168,6 +168,13 @@ fn run_eval(
 ) -> bool {
     let mut log = LogBuf::new(log_path.clone());
 
+    if timeout_secs < 30 {
+        log.eprint(&format!(
+            "Warning: timeout of {}s is low and may cause premature failures",
+            timeout_secs
+        ));
+    }
+
     let benchmark = if let Some(url) = benchmark_url {
         match Benchmark::load_from_url(url) {
             Ok(b) => b,
@@ -222,19 +229,66 @@ fn run_eval(
             .par_iter()
             .enumerate()
             .map(|(i, leaf)| {
-                let group = benchmark
-                    .controls
-                    .groups
-                    .iter()
-                    .find(|g| g.id == leaf.group_id)
-                    .expect("ERROR: leaf check references a group ID not found in benchmark");
-                let result = evaluator::evaluate_check(
-                    &leaf.check,
-                    group,
-                    flake_ref,
-                    config_name,
-                    timeout_secs,
-                );
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let group = benchmark
+                        .controls
+                        .groups
+                        .iter()
+                        .find(|g| g.id == leaf.group_id);
+                    match group {
+                        Some(g) => evaluator::evaluate_check(
+                            &leaf.check,
+                            g,
+                            flake_ref,
+                            config_name,
+                            timeout_secs,
+                        ),
+                        None => results::EvalResult {
+                            check_id: leaf.check.id.clone(),
+                            description: leaf.check.description.clone(),
+                            group_id: leaf.group_id.clone(),
+                            group_description: String::new(),
+                            status: results::Status::Error,
+                            output: format!(
+                                "Benchmark error: check '{}' references unknown group '{}'",
+                                leaf.check.id, leaf.group_id
+                            ),
+                            expected: String::new(),
+                            remediation: leaf.check.remediation.clone().unwrap_or_default(),
+                            scored: leaf.check.scored,
+                            duration_ms: 0,
+                            eval_command: leaf.check.eval.clone().unwrap_or_default(),
+                        },
+                    }
+                }));
+                let result = match result {
+                    Ok(r) => r,
+                    Err(e) => {
+                        let cause = if let Some(s) = e.downcast_ref::<&str>() {
+                            s.to_string()
+                        } else if let Some(s) = e.downcast_ref::<String>() {
+                            s.clone()
+                        } else {
+                            "unknown panic".to_string()
+                        };
+                        results::EvalResult {
+                            check_id: leaf.check.id.clone(),
+                            description: leaf.check.description.clone(),
+                            group_id: leaf.group_id.clone(),
+                            group_description: String::new(),
+                            status: results::Status::Error,
+                            output: format!(
+                                "Panic: evaluation crashed for check '{}': {}",
+                                leaf.check.id, cause
+                            ),
+                            expected: String::new(),
+                            remediation: leaf.check.remediation.clone().unwrap_or_default(),
+                            scored: leaf.check.scored,
+                            duration_ms: 0,
+                            eval_command: leaf.check.eval.clone().unwrap_or_default(),
+                        }
+                    }
+                };
                 (i, result)
             })
             .collect()

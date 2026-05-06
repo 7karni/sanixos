@@ -140,7 +140,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: 7karni/sanixos@v0.6.8
+      - uses: 7karni/sanixos@v0.6.9
         with:
           config: x86_64-linux
           html: "true"
@@ -150,7 +150,7 @@ jobs:
 **Example 2 — Custom benchmark and artifact name:**
 
 ```yaml
-      - uses: 7karni/sanixos@v0.6.8
+      - uses: 7karni/sanixos@v0.6.9
         with:
           config: x86_64-linux
           benchmark: benchmarks/production.json
@@ -160,7 +160,7 @@ jobs:
 **Example 3 — Benchmark from a URL:**
 
 ```yaml
-      - uses: 7karni/sanixos@v0.6.8
+      - uses: 7karni/sanixos@v0.6.9
         with:
           config: x86_64-linux
           benchmark_url: https://raw.githubusercontent.com/org/policies/main/nixos-benchmark.json
@@ -169,7 +169,7 @@ jobs:
 **Example 4 — Disable artifact upload (use step outputs instead):**
 
 ```yaml
-      - uses: 7karni/sanixos@v0.6.8
+      - uses: 7karni/sanixos@v0.6.9
         id: scan
         with:
           config: x86_64-linux

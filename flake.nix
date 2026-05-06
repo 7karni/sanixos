@@ -14,7 +14,7 @@
       {
         packages.default = pkgs.rustPlatform.buildRustPackage {
           pname = "sanixos";
-          version = "0.6.8";
+          version = "0.6.9";
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
         };
